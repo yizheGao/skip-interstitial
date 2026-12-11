@@ -1,0 +1,51 @@
+{
+  "pages": [
+    "c.pc.qq.com/middlect.html",
+    "c.pc.qq.com/middlem.html",
+    "c.pc.qq.com/middleb.html",
+    "c.pc.qq.com/index.html",
+    "c.pc.qq.com/ios.html",
+    "c.pc.qq.com/pc.html",
+    "c.pc.qq.com/android.html",
+    "weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi",
+    "mp.weixin.qq.com/mp/redirect",
+    "weixin.qq.com/cgi-bin/readtemplate",
+    "link.wtturl.cn/"
+  ],
+  "middleHosts": [
+    "c.pc.qq.com",
+    "c.q.qq.com",
+    "pingtas.qq.com",
+    "cgi.connect.qq.com",
+    "weixin110.qq.com",
+    "weixin.qq.com",
+    "mp.weixin.qq.com",
+    "wtturl.cn"
+  ],
+  "functionHosts": [
+    "kf.qq.com",
+    "urlsec.qq.com"
+  ],
+  "parameters": [
+    "pfurl",
+    "pfUrl",
+    "url",
+    "target",
+    "targetUrl",
+    "target_url",
+    "to",
+    "redirect",
+    "redirect_uri",
+    "redirect_url",
+    "redirectUrl",
+    "next",
+    "link",
+    "dest",
+    "destination",
+    "continue",
+    "continueUrl",
+    "u",
+    "gourl",
+    "go"
+  ]
+}

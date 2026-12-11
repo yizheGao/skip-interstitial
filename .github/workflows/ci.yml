@@ -20,15 +20,34 @@ jobs:
         run: npm run check
   package:
     needs: check
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
       - name: build zip
         run: npm run pack
+      - name: Verify archive contents
+        shell: python
+        run: |
+          import json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          source = Path("extension")
+          files = {p.relative_to(source).as_posix(): p for p in source.rglob("*")
+                   if p.is_file() and not any(part.startswith(".") for part in p.relative_to(source).parts)}
+          manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+          with ZipFile(f"dist/skip-interstitial-{manifest['version']}.zip") as archive:
+              assert sorted(archive.namelist()) == sorted(files)
+              for name, path in files.items():
+                  assert archive.read(name) == path.read_bytes(), name
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
         with:
           name: extension-zip
           path: dist/*.zip

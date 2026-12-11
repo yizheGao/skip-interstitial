@@ -49,6 +49,8 @@ function parseAnchors(html) {
 // 运行一个页面世界/隔离世界脚本
 function run(file, opts) {
   const timers = makeTimers();
+  const readyCallbacks = [];
+  let clicks = 0;
   let replaced = null;
   let cgiData = opts.cgiData;
   const state = { html: opts.html || '' };
@@ -59,8 +61,9 @@ function run(file, opts) {
   const doc = {
     readyState: 'complete',
     documentElement: docEl,
-    querySelectorAll: () => [],
-    addEventListener: () => {},
+    querySelectorAll: (selector) => opts.button && selector.startsWith('button,')
+      ? [{ textContent: opts.button, click: () => { clicks++; } }] : [],
+    addEventListener: (name, fn) => { if (name === 'DOMContentLoaded') readyCallbacks.push(fn); },
     createElement: () => ({ style: {}, addEventListener: () => {} })
   };
   const sb = {
@@ -75,6 +78,7 @@ function run(file, opts) {
     navigator: { userAgent: 'Mozilla/5.0 MicroMessenger' }
   };
   sb.window = sb;
+  sb.top = opts.subframe ? {} : sb;
   sb.location = { href: opts.href, replace: (u) => { replaced = u; } };
   Object.defineProperty(sb, 'cgiData', {
     get: () => cgiData,
@@ -82,7 +86,9 @@ function run(file, opts) {
     configurable: true
   });
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), sb);
+  for (const callback of readyCallbacks) callback();
   return {
+    clicks: () => clicks,
     replaced: () => replaced,
     timers,
     setCgiData: (v) => { cgiData = v; },
@@ -91,7 +97,7 @@ function run(file, opts) {
 }
 
 // background.js 事件驱动
-function runBackground(href) {
+function runBackground(href, frameId = 0) {
   const listeners = {};
   let updated = null;
   const sb = {
@@ -105,7 +111,7 @@ function runBackground(href) {
     }
   };
   vm.runInNewContext(fs.readFileSync(F.background, 'utf8'), sb);
-  listeners.before({ frameId: 0, tabId: 1, url: href });
+  listeners.before({ frameId, tabId: 1, url: href });
   return updated;
 }
 
@@ -121,7 +127,7 @@ const A = [
    'https://c.pc.qq.com/index.html?pfurl=' + encodeURIComponent(encodeURIComponent('https://example.org/')),
    'https://example.org/'],
   ['嵌套中间页',
-   'https://c.pc.qq.com/middlect.html?pfurl=' + encodeURIComponent('https://weixin110.qq.com/cgi-bin/x?url=' + encodeURIComponent('https://target.net/home')),
+   'https://c.pc.qq.com/middlect.html?pfurl=' + encodeURIComponent('https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?url=' + encodeURIComponent('https://target.net/home')),
    'https://target.net/home'],
   ['微信确认页 url 参数',
    'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?url=' + encodeURIComponent('https://foo.cn/'),
@@ -165,16 +171,55 @@ for (const [name, href, expect] of A) {
   check(name, runBackground(href), expect);
 }
 
+// 普通页面即使包含常用目标参数或正文外链，也不应被接管。
+const outsidePages = [
+  'https://mp.weixin.qq.com/s/article',
+  'https://weixin.qq.com/cgi-bin/other',
+  'https://c.pc.qq.com/profile',
+  'https://c.pc.qq.com/middlect.html.bak',
+  'https://sub.c.pc.qq.com/middlect.html',
+  'https://link.wtturl.cn/help',
+  'https://other.wtturl.cn/',
+  'https://weixin110.qq.com/security/url/newreadtemplate',
+];
+for (const page of outsidePages) {
+  const href = page + '?url=https://example.org/';
+  for (const key of ['inject', 'content', 'userscript']) {
+    const result = run(F[key], { href, html: 'https://example.org/', cgiData: { url: 'https://example.org/' } });
+    result.timers.tick();
+    check('[' + key + '] 忽略 ' + page, result.replaced(), null);
+  }
+  check('[background] 忽略 ' + page, runBackground(href), null);
+}
+const frameUrl = 'https://c.pc.qq.com/middlect.html?url=https://example.org/';
+for (const key of ['inject', 'content', 'userscript']) {
+  check('[' + key + '] 忽略子框架', run(F[key], { href: frameUrl, subframe: true }).replaced(), null);
+}
+check('[background] 忽略子框架', runBackground(frameUrl, 1), null);
+
+for (const key of ['content', 'userscript']) {
+  for (const [button, expected] of [['确定', 0], ['继续', 0], ['继续访问', 1]]) {
+    const result = run(F[key], { href: 'https://c.pc.qq.com/middlect.html', button });
+    result.timers.tick(3);
+    check('[' + key + '] 按钮「' + button + '」点击次数', result.clicks(), expected);
+  }
+  const rule = run(F[key], { href: 'https://weixin.qq.com/cgi-bin/readtemplate?t=spec',
+    html: '<p>https://example.org/</p>', button: '继续访问' });
+  rule.timers.tick();
+  check('[' + key + '] 微信规则说明页不扫描正文', rule.replaced(), null);
+  check('[' + key + '] 微信规则说明页不点击', rule.clicks(), 0);
+}
+
 // B 组：cgiData 异步注入（inject + userscript）
 console.log('\n=== cgiData 场景 ===');
 for (const key of ['inject', 'userscript']) {
-  const r = run(F[key], { href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc' });
+  const r = run(F[key], { href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc' });
   r.setCgiData({ url: 'https://target.com/' });
   r.timers.tick();
   check('[' + key + '] cgiData.url 出现后跳转', r.replaced(), 'https://target.com/');
 }
 for (const key of ['inject', 'userscript']) {
-  const r = run(F[key], { href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc' });
+  const r = run(F[key], { href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc' });
   r.setCgiData({ url: 'https://c.pc.qq.com/inner' });
   r.timers.tick();
   check('[' + key + '] cgiData.url 仍是腾讯域名（不跳）', r.replaced(), null);
@@ -184,21 +229,21 @@ for (const key of ['inject', 'userscript']) {
 console.log('\n=== DOM 文本场景 ===');
 for (const key of ['content', 'userscript']) {
   const r = run(F[key], {
-    href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc',
+    href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc',
     html: '<html><body><div>如需浏览，请长按网址复制后使用浏览器访问 https://www.ixigua.com/7110771305548349988</div></body></html>'
   });
   check('[' + key + '] 纯文本中的目标URL', r.replaced(), 'https://www.ixigua.com/7110771305548349988');
 }
 for (const key of ['content', 'userscript']) {
   const r = run(F[key], {
-    href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc',
+    href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc',
     html: '<html><body><script>var u="https%3A%2F%2Fencoded.cn%2Fp";</script></body></html>'
   });
   check('[' + key + '] 编码形式的目标URL', r.replaced(), 'https://encoded.cn/p');
 }
 for (const key of ['content', 'userscript']) {
   const r = run(F[key], {
-    href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc',
+    href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc',
     html: '<html><body><script src="https://res.wxqcloud.qq.com.cn/x.js"></script></body></html>'
   });
   check('[' + key + '] 只有静态资源（不跳）', r.replaced(), null);
@@ -210,7 +255,7 @@ for (const key of ['content', 'userscript']) {
   const warnHtml = '<html><body><p>该网页所属平台可能存在被他人恶意利用，建议谨慎识别及访问。</p><div>' + midB + '</div></body></html>';
   for (const key of ['content', 'userscript']) {
     const r = run(F[key], {
-      href: 'https://weixin110.qq.com/cgi-bin/x?bancode=abc',
+      href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=abc',
       html: warnHtml
     });
     check('[' + key + '] 警告页正文是套娃中间页 => bing', r.replaced(), 'https://www.bing.com');
@@ -233,7 +278,7 @@ const blockHtml =
 // content + userscript：从初始 HTML 文本里的 verifywebmaster 链接还原
 for (const key of ['content', 'userscript']) {
   const r = run(F[key], {
-    href: 'https://weixin110.qq.com/cgi-bin/x?bancode=bc16',
+    href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=bc16',
     html: blockHtml
   });
   check('[' + key + '] block 从初始 HTML 文本 base64 还原', r.replaced(), 'https://huawei.dog/');
@@ -249,7 +294,7 @@ const blockData = {
 };
 for (const key of ['inject', 'userscript']) {
   const r = run(F[key], {
-    href: 'https://weixin110.qq.com/cgi-bin/x?bancode=bc16',
+    href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=bc16',
     cgiData: blockData
   });
   r.timers.tick();
@@ -266,7 +311,7 @@ for (const key of ['inject', 'userscript']) {
   };
   for (const key of ['inject', 'userscript']) {
     const r = run(F[key], {
-      href: 'https://weixin110.qq.com/cgi-bin/x?bancode=bc16',
+      href: 'https://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi?bancode=bc16',
       cgiData: noAppealData
     });
     r.timers.tick();

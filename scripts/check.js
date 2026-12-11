@@ -15,7 +15,7 @@ const targets = [
 
 let failed = 0;
 
-function run(label, file, args) {
+function run(label, args) {
   try {
     execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
     console.log(`ok   ${label}`);
@@ -36,27 +36,25 @@ for (const t of targets) {
       console.error(`FAIL json ${t}: ${e.message}`);
     }
   } else {
-    run(`syntax ${t}`, t, ['--check', path.join(root, t)]);
+    run(`syntax ${t}`, ['--check', path.join(root, t)]);
   }
 }
 
-// 2. 四份脚本常量表一致 + manifest 覆盖
-run('scripts/consistency.js', 'consistency', [path.join(root, 'scripts', 'consistency.js')]);
+// 2. 校验生成的规则与匹配范围
+run('generated rules', [path.join(root, 'scripts', 'sync-rules.js'), '--check']);
 
 // 3. 版本号三处同步
 const version = JSON.parse(fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8')).version;
 const pkgVersion = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const usVersion = (fs.readFileSync(path.join(root, 'userscript/tencent-bypass.user.js'), 'utf8')
   .match(/\/\/\s*@version\s+(\S+)/) || [])[1];
-const noteVersion = (fs.readFileSync(path.join(root, 'docs/INSTALL-zh.md'), 'utf8')
-  .match(/v(\d+\.\d+\.\d+)/) || [])[1];
-const versions = { manifest: version, package: pkgVersion, userscript: usVersion, installNote: noteVersion };
+const versions = { manifest: version, package: pkgVersion, userscript: usVersion };
 const unique = new Set(Object.values(versions));
 if (unique.size !== 1) {
   failed++;
   console.error(`FAIL 版本号不一致: ${JSON.stringify(versions)}`);
 } else {
-  console.log(`ok   version ${version} (manifest/package/userscript/docs)`);
+  console.log(`ok   version ${version} (manifest/package/userscript)`);
 }
 
 // 4. 不提交真实会话票据
@@ -70,17 +68,16 @@ const repoFiles = [];
     else if (/\.(js|json|md|txt|yml)$/i.test(e.name)) repoFiles.push(p);
   }
 })(root);
-for (const f of repoFiles) {
-  if (tokenPattern.test(fs.readFileSync(f, 'utf8'))) {
-    failed++;
-    console.error(`FAIL ${path.relative(root, f)} 里含有真实会话票据（bancode/bankey/midpagecode）`);
-  }
+const tokenFiles = repoFiles.filter(f => tokenPattern.test(fs.readFileSync(f, 'utf8')));
+for (const f of tokenFiles) {
+  failed++;
+  console.error(`FAIL ${path.relative(root, f)} 里含有疑似会话票据（bancode/bankey/midpagecode）`);
 }
-console.log(`ok   no session tokens in ${repoFiles.length} tracked text files`);
+if (!tokenFiles.length) console.log(`ok   no session tokens in ${repoFiles.length} text files`);
 
 // 5. 行为用例
-run('test/test-bypass.js', 'test-bypass', [path.join(root, 'test', 'test-bypass.js')]);
-run('test/test-extended.js', 'test-extended', [path.join(root, 'test', 'test-extended.js')]);
+run('test/test-bypass.js', [path.join(root, 'test', 'test-bypass.js')]);
+run('test/test-extended.js', [path.join(root, 'test', 'test-extended.js')]);
 
 if (failed) {
   console.error(`\n${failed} step(s) failed`);

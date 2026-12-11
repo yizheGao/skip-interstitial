@@ -1,22 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "安全检测自动跳过（QQ/微信/豆包·抖音外链直达）",
-  "version": "1.0.0",
+  "name": "Skip Interstitial 外链直达",
+  "version": "1.0.1",
   "minimum_chrome_version": "111",
-  "description": "自动跳过腾讯（QQ/微信）与字节（豆包/抖音/头条）安全检测中间页（含“已停止访问”），支持两家检测页互相套娃；完全拉黑时从“申请恢复”链接的 base64 还原目标，且不误跳客服页。",
+  "description": "在当前标签页打开 QQ、微信、豆包和抖音外链中间页中的目标网址。",
   "permissions": [
     "webNavigation"
   ],
   "host_permissions": [
     "*://c.pc.qq.com/*",
-    "*://c.q.qq.com/*",
-    "*://pingtas.qq.com/*",
-    "*://cgi.connect.qq.com/*",
     "*://weixin110.qq.com/*",
-    "*://weixin.qq.com/cgi-bin/*",
-    "*://mp.weixin.qq.com/mp/*",
-    "*://*.wtturl.cn/*",
-    "*://wtturl.cn/*"
+    "*://mp.weixin.qq.com/*",
+    "*://weixin.qq.com/*",
+    "*://link.wtturl.cn/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -24,15 +20,17 @@
   "content_scripts": [
     {
       "matches": [
-        "*://c.pc.qq.com/*",
-        "*://c.q.qq.com/*",
-        "*://pingtas.qq.com/*",
-        "*://cgi.connect.qq.com/*",
-        "*://weixin110.qq.com/*",
-        "*://weixin.qq.com/cgi-bin/readtemplate*",
+        "*://c.pc.qq.com/middlect.html*",
+        "*://c.pc.qq.com/middlem.html*",
+        "*://c.pc.qq.com/middleb.html*",
+        "*://c.pc.qq.com/index.html*",
+        "*://c.pc.qq.com/ios.html*",
+        "*://c.pc.qq.com/pc.html*",
+        "*://c.pc.qq.com/android.html*",
+        "*://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi*",
         "*://mp.weixin.qq.com/mp/redirect*",
-        "*://*.wtturl.cn/*",
-        "*://wtturl.cn/*"
+        "*://weixin.qq.com/cgi-bin/readtemplate*",
+        "*://link.wtturl.cn/*"
       ],
       "js": [
         "inject.js"
@@ -43,15 +41,17 @@
     },
     {
       "matches": [
-        "*://c.pc.qq.com/*",
-        "*://c.q.qq.com/*",
-        "*://pingtas.qq.com/*",
-        "*://cgi.connect.qq.com/*",
-        "*://weixin110.qq.com/*",
-        "*://weixin.qq.com/cgi-bin/readtemplate*",
+        "*://c.pc.qq.com/middlect.html*",
+        "*://c.pc.qq.com/middlem.html*",
+        "*://c.pc.qq.com/middleb.html*",
+        "*://c.pc.qq.com/index.html*",
+        "*://c.pc.qq.com/ios.html*",
+        "*://c.pc.qq.com/pc.html*",
+        "*://c.pc.qq.com/android.html*",
+        "*://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi*",
         "*://mp.weixin.qq.com/mp/redirect*",
-        "*://*.wtturl.cn/*",
-        "*://wtturl.cn/*"
+        "*://weixin.qq.com/cgi-bin/readtemplate*",
+        "*://link.wtturl.cn/*"
       ],
       "js": [
         "content.js"

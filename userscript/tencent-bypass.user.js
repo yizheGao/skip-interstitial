@@ -1,18 +1,23 @@
 // ==UserScript==
 // @name         安全检测中间页自动跳过（QQ/微信/豆包·抖音外链直达，含已停止访问）
 // @namespace    https://github.com/yizheGao/skip-interstitial
-// @version      1.0.0
-// @description  自动跳过腾讯（QQ/微信）与字节（豆包/抖音/头条）外链安全检测中间页（含“已停止访问”），支持两家检测页互相套娃；完全拉黑时从“申请恢复”链接的 base64 还原目标，且不误跳客服页
+// @version      1.0.1
+// @description  在当前标签页打开 QQ、微信、豆包和抖音外链中间页中的目标网址。
+// @homepageURL  https://github.com/yizheGao/skip-interstitial
+// @supportURL   https://github.com/yizheGao/skip-interstitial/issues
 // @author       arasaka
-// @match        *://c.pc.qq.com/*
-// @match        *://c.q.qq.com/*
-// @match        *://pingtas.qq.com/*
-// @match        *://cgi.connect.qq.com/*
-// @match        *://weixin110.qq.com/*
-// @match        *://weixin.qq.com/cgi-bin/readtemplate*
+// @match        *://c.pc.qq.com/middlect.html*
+// @match        *://c.pc.qq.com/middlem.html*
+// @match        *://c.pc.qq.com/middleb.html*
+// @match        *://c.pc.qq.com/index.html*
+// @match        *://c.pc.qq.com/ios.html*
+// @match        *://c.pc.qq.com/pc.html*
+// @match        *://c.pc.qq.com/android.html*
+// @match        *://weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi*
 // @match        *://mp.weixin.qq.com/mp/redirect*
-// @match        *://*.wtturl.cn/*
-// @match        *://wtturl.cn/*
+// @match        *://weixin.qq.com/cgi-bin/readtemplate*
+// @match        *://link.wtturl.cn/*
+// @noframes
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
@@ -20,9 +25,22 @@
 (function () {
   'use strict';
 
-  // 跳板/检测页域名（这些域名下的页面只是中转，不是最终目标）
+  // BEGIN GENERATED RULES
+  // Source: rules.json (npm run sync:rules)
+  var INTERSTITIAL_PAGES = [
+    "c.pc.qq.com/middlect.html",
+    "c.pc.qq.com/middlem.html",
+    "c.pc.qq.com/middleb.html",
+    "c.pc.qq.com/index.html",
+    "c.pc.qq.com/ios.html",
+    "c.pc.qq.com/pc.html",
+    "c.pc.qq.com/android.html",
+    "weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi",
+    "mp.weixin.qq.com/mp/redirect",
+    "weixin.qq.com/cgi-bin/readtemplate",
+    "link.wtturl.cn/"
+  ];
   var MIDDLE_HOSTS = [
-    // 腾讯系（QQ/微信）
     /(^|\.)c\.pc\.qq\.com$/i,
     /(^|\.)c\.q\.qq\.com$/i,
     /(^|\.)pingtas\.qq\.com$/i,
@@ -30,23 +48,35 @@
     /(^|\.)weixin110\.qq\.com$/i,
     /(^|\.)weixin\.qq\.com$/i,
     /(^|\.)mp\.weixin\.qq\.com$/i,
-    // 字节系（豆包/抖音/头条）安全链接页
     /(^|\.)wtturl\.cn$/i
   ];
-
-  // 官方功能/帮助页：永远不是目标（避免停止页上误跳客服页）
   var FUNCTION_HOSTS = [
     /(^|\.)kf\.qq\.com$/i,
     /(^|\.)urlsec\.qq\.com$/i
   ];
-
-  // 中间页可能使用的目标地址参数名（按优先级）
   var PARAM_NAMES = [
-    'pfurl', 'pfUrl', 'url', 'target', 'targetUrl', 'target_url',
-    'to', 'redirect', 'redirect_uri', 'redirect_url', 'redirectUrl',
-    'next', 'link', 'dest', 'destination', 'continue', 'continueUrl',
-    'u', 'gourl', 'go'
+    "pfurl",
+    "pfUrl",
+    "url",
+    "target",
+    "targetUrl",
+    "target_url",
+    "to",
+    "redirect",
+    "redirect_uri",
+    "redirect_url",
+    "redirectUrl",
+    "next",
+    "link",
+    "dest",
+    "destination",
+    "continue",
+    "continueUrl",
+    "u",
+    "gourl",
+    "go"
   ];
+  // END GENERATED RULES
 
   function isHttpUrl(s) {
     return typeof s === 'string' && /^https?:\/\//i.test(s);
@@ -135,9 +165,22 @@
     return null;
   }
 
+  function isSupportedPage(href) {
+    try {
+      var page = new URL(href);
+      return /^https?:$/.test(page.protocol) &&
+        INTERSTITIAL_PAGES.indexOf(page.host + page.pathname) !== -1;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  if (window.top !== window || !isSupportedPage(location.href)) return;
+
   function extractTarget(href) {
     var current = href;
     for (var d = 0; d < 5; d++) {
+      if (!isSupportedPage(current)) return null;
       var p;
       try { p = new URL(current); } catch (e) { return null; }
 
@@ -293,23 +336,17 @@
   }
 
 
-  // 失败时打一行诊断：只输出主机名/路径和字段概况，不打查询参数（里面有 bancode/bankey 票据）
+  // 页面可能带有分享票据。诊断只记录主机名、计数和布尔值。
   function diag() {
     try {
       if (typeof console === 'undefined' || !console.debug) return;
-      var head = '[skip-interstitial] no-target ' + String(location.href || '').split('?')[0];
+      var head = '[skip-interstitial] no-target ' + new URL(location.href).hostname;
       var g = window.cgiData;
       if (!g) { console.debug(head + ' cgiData=undefined'); return; }
-      var keys = [];
-      for (var k in g) if (Object.prototype.hasOwnProperty.call(g, k)) keys.push(k);
-      var strings = collectStrings(g, [], 0);
       console.debug(head +
-        ' type=' + (g.type || '-') +
-        ' retcode=' + (g.retcode === undefined ? '-' : g.retcode) +
-        ' keys=' + keys.join(',') +
+        ' fields=' + Object.keys(g).length +
         ' url=' + (g.url ? 'yes' : 'no') +
-        ' links=' + (g.links ? g.links.length : 'no') +
-        ' strings=' + strings.length);
+        ' links=' + (Array.isArray(g.links) ? g.links.length : 0));
     } catch (e) {}
   }
 
@@ -317,7 +354,7 @@
     try {
       if (typeof console === 'undefined' || !console.debug) return;
       var body = document.body ? String(document.body.textContent || '') : '';
-      console.debug('[skip-interstitial] no-target ' + String(location.href || '').split('?')[0] +
+      console.debug('[skip-interstitial] no-target ' + new URL(location.href).hostname +
         ' bodyLen=' + body.length +
         ' bodyHasUrl=' + (scanText(body) ? 'yes' : 'no') +
         ' anchors=' + document.querySelectorAll('a[href]').length);
@@ -327,6 +364,8 @@
   // 1) 地址栏参数（QQ 中间页）
   var t = extractTarget(location.href);
   if (t) { fire(t); return; }
+  // 微信将同一路径用于规则说明页。仅处理地址栏明确给出的目标。
+  if (new URL(location.href).hostname === 'weixin.qq.com') return;
 
   // 2) 轮询 window.cgiData：确认页用 g.url；block 时从 links 的 base64 还原
   var ticks = 0;
@@ -353,19 +392,21 @@
         childList: true, subtree: true, characterData: true
       });
       setTimeout(function () {
-      observer.disconnect();
-      if (!done) diagContent();
-    }, 8000);
+        observer.disconnect();
+        if (!done) diagContent();
+      }, 8000);
     });
   }
 
   // 4) 自动点击“继续访问”（不点击“申请恢复”）
+  var clickedContinue = false;
   function clickContinue() {
-    if (done) return;
+    if (done || clickedContinue) return;
     var nodes = document.querySelectorAll('button, a, div[role="button"]');
     for (var i = 0; i < nodes.length; i++) {
       var text = (nodes[i].textContent || '').trim();
-      if (/^(继续访问|继续前往|仍然访问|继续打开|继续|确定)$/.test(text)) {
+      if (/^(继续访问|继续前往|仍然访问|继续打开)$/.test(text)) {
+        clickedContinue = true;
         nodes[i].click();
         return;
       }

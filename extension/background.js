@@ -1,7 +1,21 @@
 // 腾讯安全检测中间页自动跳过 —— background service worker
 // 兜底方案：在导航刚开始时就拦截，比 content script 更早，避免中间页闪烁
+// BEGIN GENERATED RULES
+// Source: rules.json (npm run sync:rules)
+var INTERSTITIAL_PAGES = [
+  "c.pc.qq.com/middlect.html",
+  "c.pc.qq.com/middlem.html",
+  "c.pc.qq.com/middleb.html",
+  "c.pc.qq.com/index.html",
+  "c.pc.qq.com/ios.html",
+  "c.pc.qq.com/pc.html",
+  "c.pc.qq.com/android.html",
+  "weixin110.qq.com/cgi-bin/mmspamsupport-bin/newredirectconfirmcgi",
+  "mp.weixin.qq.com/mp/redirect",
+  "weixin.qq.com/cgi-bin/readtemplate",
+  "link.wtturl.cn/"
+];
 var MIDDLE_HOSTS = [
-  // 腾讯系（QQ/微信）
   /(^|\.)c\.pc\.qq\.com$/i,
   /(^|\.)c\.q\.qq\.com$/i,
   /(^|\.)pingtas\.qq\.com$/i,
@@ -9,22 +23,35 @@ var MIDDLE_HOSTS = [
   /(^|\.)weixin110\.qq\.com$/i,
   /(^|\.)weixin\.qq\.com$/i,
   /(^|\.)mp\.weixin\.qq\.com$/i,
-  // 字节系（豆包/抖音/头条）安全链接页
   /(^|\.)wtturl\.cn$/i
 ];
-
-// 官方功能/帮助页：永远不是目标（避免误跳客服页）
 var FUNCTION_HOSTS = [
   /(^|\.)kf\.qq\.com$/i,
   /(^|\.)urlsec\.qq\.com$/i
 ];
-
 var PARAM_NAMES = [
-  'pfurl', 'pfUrl', 'url', 'target', 'targetUrl', 'target_url',
-  'to', 'redirect', 'redirect_uri', 'redirect_url', 'redirectUrl',
-  'next', 'link', 'dest', 'destination', 'continue', 'continueUrl',
-  'u', 'gourl', 'go'
+  "pfurl",
+  "pfUrl",
+  "url",
+  "target",
+  "targetUrl",
+  "target_url",
+  "to",
+  "redirect",
+  "redirect_uri",
+  "redirect_url",
+  "redirectUrl",
+  "next",
+  "link",
+  "dest",
+  "destination",
+  "continue",
+  "continueUrl",
+  "u",
+  "gourl",
+  "go"
 ];
+// END GENERATED RULES
 
 function isHttpUrl(url) {
   return typeof url === 'string' && /^https?:\/\//i.test(url);
@@ -61,9 +88,20 @@ function normalize(raw) {
   return null;
 }
 
+function isSupportedPage(href) {
+  try {
+    var page = new URL(href);
+    return /^https?:$/.test(page.protocol) &&
+      INTERSTITIAL_PAGES.indexOf(page.host + page.pathname) !== -1;
+  } catch (e) {
+    return false;
+  }
+}
+
 function extractTarget(href) {
   var current = href;
   for (var depth = 0; depth < 5; depth++) {
+    if (!isSupportedPage(current)) return null;
     var parsed;
     try {
       parsed = new URL(current);
@@ -93,7 +131,6 @@ var lastHandled = {};
 function handle(details) {
   // 只处理顶层框架
   if (details.frameId !== 0) return;
-  if (!isMiddleUrl(details.url)) return;
 
   var target = extractTarget(details.url);
   if (!target || isFunctionUrl(target)) return;
@@ -110,5 +147,9 @@ function handle(details) {
   chrome.tabs.update(details.tabId, { url: target });
 }
 
-chrome.webNavigation.onBeforeNavigate.addListener(handle);
-chrome.webNavigation.onCommitted.addListener(handle);
+var navigationFilter = { url: INTERSTITIAL_PAGES.map(function (address) {
+  var page = new URL('https://' + address);
+  return { schemes: ['http', 'https'], hostEquals: page.hostname, pathEquals: page.pathname };
+}) };
+chrome.webNavigation.onBeforeNavigate.addListener(handle, navigationFilter);
+chrome.webNavigation.onCommitted.addListener(handle, navigationFilter);
